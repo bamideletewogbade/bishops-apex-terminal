@@ -1,0 +1,6 @@
+{
+  "name": "Apex Terminal",
+  "description": "Agentic investment intelligence platform for African retail investors. Explore Nigerian stocks, track IPOs, and run multi-agent financial research.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
