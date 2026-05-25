@@ -102,11 +102,13 @@ export const QuarterFinancialsChart: React.FC<QuarterFinancialsChartProps> = ({ 
   const [dimensions, setDimensions] = useState({ width: 500, height: 260 });
   const [activeTooltip, setActiveTooltip] = useState<{
     quarter: string;
-    type: "revenue" | "netIncome";
-    value: number;
+    revenue: number;
+    netIncome: number;
     x: number;
     y: number;
   } | null>(null);
+
+  const hoveredQuarter = activeTooltip?.quarter || null;
 
   // Fallback to GTCO if symbol doesn't match
   const fullData = STOCKS_QUARTERLY_DATA[symbol] || STOCKS_QUARTERLY_DATA["GTCO"];
@@ -316,8 +318,48 @@ export const QuarterFinancialsChart: React.FC<QuarterFinancialsChartProps> = ({ 
               const quarterX = xScale0(d.quarter);
               if (quarterX === undefined) return null;
 
+              const isThisQuarterHovered = hoveredQuarter === d.quarter;
+              const isAnyQuarterHovered = hoveredQuarter !== null;
+
               return (
                 <g key={`${symbol}-${d.quarter}`} transform={`translate(${quarterX}, 0)`}>
+                  
+                  {/* Absolute backing column rect to catch pointer events over any area of the quarter stream */}
+                  <rect
+                    x={-4}
+                    y={-10}
+                    width={xScale0.bandwidth() + 8}
+                    height={chartHeight + 15}
+                    fill={isThisQuarterHovered ? "rgba(255, 255, 255, 0.04)" : "rgba(255, 255, 255, 0)"}
+                    rx="3"
+                    className="transition-colors duration-150 cursor-pointer"
+                    onPointerOver={(e) => {
+                      const leftPosition = quarterX + margin.left + xScale0.bandwidth() / 2;
+                      const maxHeightY = yScale(Math.max(d.revenue, d.netIncome));
+                      setActiveTooltip({
+                        quarter: d.quarter,
+                        revenue: d.revenue,
+                        netIncome: d.netIncome,
+                        x: leftPosition,
+                        y: maxHeightY + margin.top - 8,
+                      });
+                    }}
+                    onPointerMove={(e) => {
+                      const leftPosition = quarterX + margin.left + xScale0.bandwidth() / 2;
+                      const maxHeightY = yScale(Math.max(d.revenue, d.netIncome));
+                      setActiveTooltip({
+                        quarter: d.quarter,
+                        revenue: d.revenue,
+                        netIncome: d.netIncome,
+                        x: leftPosition,
+                        y: maxHeightY + margin.top - 8,
+                      });
+                    }}
+                    onPointerLeave={() => {
+                      setActiveTooltip(null);
+                    }}
+                  />
+
                   {keys.map((key) => {
                     const value = d[key];
                     const barX = xScale1(key);
@@ -328,10 +370,12 @@ export const QuarterFinancialsChart: React.FC<QuarterFinancialsChartProps> = ({ 
                     const width = xScale1.bandwidth();
                     const height = Math.max(2, chartHeight - barY);
 
-                    const isHovered =
-                      activeTooltip &&
-                      activeTooltip.quarter === d.quarter &&
-                      activeTooltip.type === key;
+                    // Dynamic opacity calculation according to specifications
+                    const opacity = isAnyQuarterHovered
+                      ? (isThisQuarterHovered ? 1.0 : 0.18)
+                      : 0.85;
+
+                    const strokeWidth = isThisQuarterHovered ? 1.25 : 0.75;
 
                     return (
                       <motion.rect
@@ -342,37 +386,27 @@ export const QuarterFinancialsChart: React.FC<QuarterFinancialsChartProps> = ({ 
                         height={height}
                         fill={getColor(key)}
                         stroke={getStrokeColor(key)}
-                        strokeWidth={isHovered ? 1.5 : 0.75}
                         rx="1.5"
                         initial={{ scaleY: 0, y: chartHeight }}
                         animate={{ 
                           scaleY: 1, 
                           y: barY,
-                          fillOpacity: isHovered ? 1.0 : 0.85
+                          fillOpacity: opacity,
+                          strokeOpacity: opacity,
+                          strokeWidth: strokeWidth
                         }}
                         transition={{
-                          type: "spring",
-                          stiffness: 140,
-                          damping: 15,
-                          delay: xScale0.domain().indexOf(d.quarter) * 0.08
+                          scaleY: {
+                            type: "spring",
+                            stiffness: 140,
+                            damping: 15,
+                            delay: xScale0.domain().indexOf(d.quarter) * 0.08
+                          },
+                          fillOpacity: { duration: 0.15 },
+                          strokeOpacity: { duration: 0.15 },
+                          strokeWidth: { duration: 0.15 }
                         }}
-                        className="cursor-pointer origin-bottom"
-                        onPointerOver={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const parentRect = containerRef.current?.getBoundingClientRect();
-                          if (parentRect) {
-                            setActiveTooltip({
-                              quarter: d.quarter,
-                              type: key,
-                              value: value,
-                              x: rect.left - parentRect.left + width / 2,
-                              y: rect.top - parentRect.top - 8,
-                            });
-                          }
-                        }}
-                        onPointerLeave={() => {
-                          setActiveTooltip(null);
-                        }}
+                        className="pointer-events-none origin-bottom"
                       />
                     );
                   })}
@@ -415,46 +449,69 @@ export const QuarterFinancialsChart: React.FC<QuarterFinancialsChartProps> = ({ 
         {/* High quality custom HTML Tooltip with YoY Percentage Variance Indicator */}
         <AnimatePresence mode="popLayout">
           {activeTooltip && (() => {
-            const yoy = getYoYGrowth(activeTooltip.quarter, activeTooltip.type);
+            const revYoY = getYoYGrowth(activeTooltip.quarter, "revenue");
+            const incomeYoY = getYoYGrowth(activeTooltip.quarter, "netIncome");
             return (
               <motion.div
-                key={`${activeTooltip.quarter}-${activeTooltip.type}`}
+                key={activeTooltip.quarter}
                 initial={{ opacity: 0, y: 15, scale: 0.94 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="absolute bg-slate-950/95 border border-slate-800 rounded px-3 py-2 text-[9px] text-white shadow-2xl z-40 flex flex-col gap-1.5 backdrop-blur-md pointer-events-none font-mono min-w-[155px]"
+                className="absolute bg-slate-950/95 border border-slate-800 rounded px-3 py-2 text-[9px] text-white shadow-2xl z-40 flex flex-col gap-2 backdrop-blur-md pointer-events-none font-mono min-w-[185px]"
                 style={{
                   left: `${activeTooltip.x}px`,
-                  top: `${activeTooltip.y - 56}px`,
+                  top: `${activeTooltip.y - 72}px`,
                   transform: "translateX(-50%)",
                 }}
               >
-                <div className="flex items-center justify-between border-b border-slate-800 pb-1 text-[8px] uppercase font-bold text-slate-500">
-                  <span>{activeTooltip.quarter}</span>
-                  {yoy !== null && (
-                    <span className={yoy >= 0 ? "text-emerald-400" : "text-rose-400"}>
-                      YoY: {yoy >= 0 ? "+" : ""}{yoy.toFixed(1)}%
-                    </span>
+                <div className="border-b border-slate-800 pb-1 text-[8px] uppercase font-bold text-slate-400 flex justify-between items-center">
+                  <span>{activeTooltip.quarter} financials</span>
+                  <span className="text-[7px] text-slate-500 font-normal">Unified Metrics</span>
+                </div>
+
+                {/* Revenue Row */}
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-1.5 text-slate-300">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+                      <span>Revenue:</span>
+                    </div>
+                    <strong className="text-blue-400">
+                      ₦{activeTooltip.revenue.toFixed(1)}B
+                    </strong>
+                  </div>
+                  {revYoY !== null && (
+                    <div className="flex justify-between text-[7.5px] text-slate-500 pl-3">
+                      <span>YoY growth:</span>
+                      <span className={revYoY >= 0 ? "text-emerald-400/90 font-semibold" : "text-rose-400/90 font-semibold"}>
+                        {revYoY >= 0 ? "▲" : "▼"} {revYoY >= 0 ? "+" : ""}{revYoY.toFixed(1)}%
+                      </span>
+                    </div>
                   )}
                 </div>
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-1.5 h-1.5 rounded-full ${activeTooltip.type === "revenue" ? "bg-blue-400" : "bg-emerald-400"}`} />
-                    <span className="text-slate-300 capitalize">{getLabel(activeTooltip.type)}:</span>
+
+                {/* Net Income Row */}
+                <div className="flex flex-col gap-0.5 border-t border-slate-900/60 pt-1.5">
+                  <div className="flex items-center justify-between gap-4 text-left">
+                    <div className="flex items-center gap-1.5 text-slate-300">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      <span>Net Income:</span>
+                    </div>
+                    <strong className="text-emerald-400">
+                      ₦{activeTooltip.netIncome.toFixed(1)}B
+                    </strong>
                   </div>
-                  <strong className={activeTooltip.type === "revenue" ? "text-blue-400" : "text-emerald-400"}>
-                    ₦{activeTooltip.value.toFixed(1)}B
-                  </strong>
+                  {incomeYoY !== null && (
+                    <div className="flex justify-between text-[7.5px] text-slate-500 pl-3">
+                      <span>YoY growth:</span>
+                      <span className={incomeYoY >= 0 ? "text-emerald-400/90 font-semibold" : "text-rose-400/90 font-semibold"}>
+                        {incomeYoY >= 0 ? "▲" : "▼"} {incomeYoY >= 0 ? "+" : ""}{incomeYoY.toFixed(1)}%
+                      </span>
+                    </div>
+                  )}
                 </div>
-                {yoy !== null && (
-                  <div className="text-[7.5px] text-slate-500 pt-1 border-t border-slate-900 flex justify-between items-center">
-                    <span>Year-over-Year Delta:</span>
-                    <span className={`font-semibold ${yoy >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                      {yoy >= 0 ? "▲ Upward" : "▼ Downward"}
-                    </span>
-                  </div>
-                )}
+
               </motion.div>
             );
           })()}

@@ -25,7 +25,11 @@ import {
   Info,
   FileText,
   Download,
-  Cpu
+  Cpu,
+  Github,
+  Twitter,
+  Linkedin,
+  X
 } from "lucide-react";
 import Markdown from "react-markdown";
 import { motion, AnimatePresence } from "motion/react";
@@ -96,9 +100,51 @@ export function getSparklinePath(
   return { path, lastPoint, minPrice: min, maxPrice: max };
 }
 
+function AppFooter() {
+  return (
+    <footer className="mt-8 pt-6 border-t border-slate-900/40 pb-4 text-center space-y-3 shrink-0">
+      <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500 font-mono">
+        <span>With love from</span>
+        <span className="text-slate-300 font-semibold uppercase tracking-wider font-display">Bamidele Tewogbade</span>
+        <span className="text-red-500 font-bold">♥</span>
+      </div>
+      <div className="flex items-center justify-center gap-4 text-xs select-none">
+        <a 
+          href="https://github.com/bamstewo" 
+          target="_blank" 
+          rel="noopener noreferrer" 
+          className="text-slate-500 hover:text-emerald-400 transition-colors flex items-center gap-1.5 font-mono text-[10px] group"
+        >
+          <Github className="w-3.5 h-3.5 text-slate-600 group-hover:text-emerald-400" />
+          <span>GitHub</span>
+        </a>
+        <a 
+          href="https://x.com/bamstewo" 
+          target="_blank" 
+          rel="noopener noreferrer" 
+          className="text-slate-500 hover:text-emerald-400 transition-colors flex items-center gap-1.5 font-mono text-[10px] group"
+        >
+          <Twitter className="w-3.5 h-3.5 text-slate-600 group-hover:text-emerald-400" />
+          <span>Twitter / X</span>
+        </a>
+        <a 
+          href="https://linkedin.com/in/bamstewo" 
+          target="_blank" 
+          rel="noopener noreferrer" 
+          className="text-slate-500 hover:text-emerald-400 transition-colors flex items-center gap-1.5 font-mono text-[10px] group"
+        >
+          <Linkedin className="w-3.5 h-3.5 text-slate-600 group-hover:text-emerald-400" />
+          <span>LinkedIn</span>
+        </a>
+      </div>
+    </footer>
+  );
+}
+
 export default function App() {
   // Navigation & View Tabs
-  const [activeTab, setActiveTab] = useState<"research" | "chat" | "brief" | "ipos">("research");
+  const [activeTab, setActiveTab] = useState<"research" | "brief" | "ipos">("research");
+  const [isCopilotOpen, setIsCopilotOpen] = useState<boolean>(false);
 
   // Data Stores
   const [stocks, setStocks] = useState<Stock[]>([]);
@@ -154,6 +200,11 @@ export default function App() {
   const [researchRange, setResearchRange] = useState<"1M" | "3M" | "6M" | "1Y">("1M");
   const [researchSubTab, setResearchSubTab] = useState<"analysis" | "financials">("analysis");
   const [selectedProspectus, setSelectedProspectus] = useState<{ id: string; name: string } | null>(null);
+  
+  // Dual-workspace View Mode & Sorting States
+  const [researchViewMode, setResearchViewMode] = useState<"table" | "deepdive">("table");
+  const [sortField, setSortField] = useState<string>("symbol");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
 
   // Reset research sub-tab back to general analysis on ticker changes
   useEffect(() => {
@@ -477,7 +528,7 @@ export default function App() {
 
   // Quick Action Chat Suggestions
   const sendFastMessage = (txt: string) => {
-    setActiveTab("chat");
+    setIsCopilotOpen(true);
     setChatMessage(txt);
   };
 
@@ -489,6 +540,51 @@ export default function App() {
     const matchSector = selectedSector === "All" || s.sector.includes(selectedSector);
     return matchSearch && matchSector;
   });
+
+  // Interactive Stock Table Sorting Machinery
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(prev => prev === "asc" ? "desc" : "asc");
+    } else {
+      setSortField(field);
+      setSortDirection("asc");
+    }
+  };
+
+  const sortedStocks = [...filteredStocks].sort((a, b) => {
+    const isAsc = sortDirection === "asc";
+    let comparison = 0;
+
+    if (sortField === "symbol") {
+      comparison = a.symbol.localeCompare(b.symbol);
+    } else if (sortField === "name") {
+      comparison = a.name.localeCompare(b.name);
+    } else if (sortField === "sector") {
+      comparison = a.sector.localeCompare(b.sector);
+    } else if (sortField === "price") {
+      comparison = a.price - b.price;
+    } else if (sortField === "changePercent") {
+      comparison = a.changePercent - b.changePercent;
+    } else if (sortField === "peRatio") {
+      comparison = a.peRatio - b.peRatio;
+    } else if (sortField === "divYield") {
+      comparison = a.divYield - b.divYield;
+    } else if (sortField === "marketCap") {
+      const parseValue = (s: string) => {
+        const val = parseFloat(s.replace(/[^0-9.]/g, ""));
+        if (s.toLowerCase().includes("t")) return val * 1000;
+        return val;
+      };
+      comparison = parseValue(a.marketCap) - parseValue(b.marketCap);
+    } else if (sortField === "vibe") {
+      comparison = a.sentiment.score - b.sentiment.score;
+    }
+
+    return isAsc ? comparison : -comparison;
+  });
+
+  const topYieldStock = stocks.length > 0 ? [...stocks].sort((a, b) => b.divYield - a.divYield)[0] : null;
+  const bestVibeStock = stocks.length > 0 ? [...stocks].sort((a, b) => b.sentiment.score - a.sentiment.score)[0] : null;
 
   return (
     <div className="min-h-screen bg-[#0A0B0E] bg-geom-mesh text-slate-200 font-sans flex flex-col antialiased">
@@ -526,12 +622,6 @@ export default function App() {
             Market Research Desk
           </button>
           <button 
-            onClick={() => setActiveTab("chat")} 
-            className={`px-3 py-1 rounded transition-all transition-colors ${activeTab === "chat" ? "text-emerald-500 border-b-2 border-emerald-500 rounded-none font-bold pb-2" : "text-slate-400 hover:text-white"}`}
-          >
-            AI Copilot Arena
-          </button>
-          <button 
             onClick={() => setActiveTab("brief")} 
             className={`px-3 py-1 rounded transition-all transition-colors ${activeTab === "brief" ? "text-emerald-500 border-b-2 border-emerald-500 rounded-none font-bold pb-2" : "text-slate-400 hover:text-white"}`}
           >
@@ -563,12 +653,6 @@ export default function App() {
           className={`px-3 py-1.5 rounded text-xs font-semibold shrink-0 transition-colors ${activeTab === "research" ? "bg-emerald-950 text-emerald-400 border border-emerald-800" : "bg-slate-900 text-slate-400"}`}
         >
           Research Desk
-        </button>
-        <button 
-          onClick={() => setActiveTab("chat")} 
-          className={`px-3 py-1.5 rounded text-xs font-semibold shrink-0 transition-colors ${activeTab === "chat" ? "bg-emerald-950 text-emerald-400 border border-emerald-800" : "bg-slate-900 text-slate-400"}`}
-        >
-          AI Copilot
         </button>
         <button 
           onClick={() => setActiveTab("brief")} 
@@ -766,8 +850,45 @@ export default function App() {
                 transition={{ duration: 0.22, ease: "easeInOut" }}
                 className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-5"
               >
-                  {/* Selected Stock Banner Detail Overview */}
-              {selectedStock ? (
+                  {/* Top Mode Selector Panel */}
+                  <div className="flex flex-col sm:flex-row justify-between items-center bg-slate-900/40 p-3 rounded-lg border border-slate-800 gap-4 mb-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.55)]"></div>
+                      <span className="text-[10px] uppercase tracking-widest text-[#94a3b8] font-bold font-mono">
+                        Workspace Terminal
+                      </span>
+                    </div>
+                    
+                    <div className="flex bg-slate-950 p-0.5 rounded border border-slate-800 text-[10px] font-mono select-none overflow-hidden">
+                      <button
+                        onClick={() => setResearchViewMode("table")}
+                        className={`px-3 py-1.5 font-bold transition-all uppercase rounded-xs flex items-center gap-1.5 cursor-pointer ${
+                          researchViewMode === "table"
+                            ? "bg-emerald-500 text-black shadow-md font-extrabold"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        <span>All Companies Board</span>
+                      </button>
+                      <button
+                        onClick={() => setResearchViewMode("deepdive")}
+                        className={`px-3 py-1.5 font-bold transition-all uppercase rounded-xs flex items-center gap-1.5 cursor-pointer ${
+                          researchViewMode === "deepdive"
+                            ? "bg-emerald-500 text-black shadow-md font-extrabold"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Deep Analysis Lab</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {researchViewMode === "deepdive" ? (
+                    <>
+                      {/* Selected Stock Banner Detail Overview */}
+                      {selectedStock ? (
                 <div className="geom-panel geom-corner-cuts p-4 sm:p-6 relative overflow-hidden">
                   <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-2xl -z-10"></div>
                   
@@ -1260,280 +1381,360 @@ export default function App() {
                   </div>
                 )}
 
+                <AppFooter />
               </div>
               )}
-            </motion.div>
-          )}
-
-          {/* TAB CONTENT 2: AI COPILOT ARENA (CHAT CONSOLE) */}
-          {activeTab === "chat" && (
-            <motion.div
-              key="chat-arena"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.22, ease: "easeInOut" }}
-              className="flex-1 flex flex-col justify-between overflow-hidden text-left"
-            >
-              
-              {/* Sleek expandable diagnostic panel */}
-              <div className="mx-4 sm:mx-6 mt-4 p-3 bg-slate-950/60 border border-slate-900 rounded geom-corner-cuts">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Activity className={`w-4 h-4 ${diagnosticData?.status === "Connected" ? "text-emerald-500" : "text-amber-500 animate-pulse"}`} />
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300 font-display">
-                      AI Model Connection Console
+            </>
+          ) : (
+            <div className="space-y-6 animate-fade-in text-left">
+              {/* Market Bento Summary Strip */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="geom-panel geom-corner-cuts p-4 bg-slate-900/15 border border-slate-900/80 flex items-center gap-3 relative overflow-hidden text-left">
+                  <div className="p-2.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                    <Building2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="block text-[8px] font-mono tracking-widest text-slate-500 uppercase">
+                      MARKET DENSITY
                     </span>
-                    <span className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded ${
-                      diagnosticData?.status === "Connected" 
-                        ? "bg-emerald-950/80 text-emerald-400 border border-emerald-800" 
-                        : "bg-amber-950/80 text-amber-400 border border-amber-900"
-                    }`}>
-                      {diagnosticData?.status || "Detecting..."}
+                    <span className="text-base font-bold font-mono text-white">
+                      {stocks.length} Companies
+                    </span>
+                    <span className="block text-[9px] text-slate-500 font-mono mt-0.5">
+                      Across 5 Core Sectors
                     </span>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <button 
-                      onClick={() => setShowDiagnosticSection(!showDiagnosticSection)}
-                      className="text-xs font-mono text-slate-500 hover:text-white cursor-pointer select-none"
-                    >
-                      {showDiagnosticSection ? "[ Hide Diagnostic Details ]" : "[ Show Diagnostic Details ]"}
-                    </button>
-                    <button 
-                      onClick={runLlmDiagnostic}
-                      disabled={runningDiagnostic}
-                      className="flex items-center gap-1.5 text-[11px] bg-slate-900 hover:bg-slate-800 text-slate-300 px-2 py-1 rounded border border-slate-800 cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`w-3 h-3 ${runningDiagnostic ? "animate-spin" : ""}`} />
-                      Ping Test
-                    </button>
-                  </div>
+                  <div className="absolute top-1 right-2 text-[8px] font-mono text-[#10b981]/20">BOARD_STAT</div>
                 </div>
 
-                {showDiagnosticSection && (
-                  <div className="mt-3 pt-3 border-t border-slate-900/60 grid grid-cols-2 sm:grid-cols-4 gap-4">
-                    <div className="flex flex-col space-y-0.5">
-                      <span className="text-[10px] uppercase tracking-wider font-mono text-slate-500">
-                        Primary Key Active
+                {topYieldStock && (
+                  <div 
+                    onClick={() => {
+                      setSelectedSymbol(topYieldStock.symbol);
+                      setResearchViewMode("deepdive");
+                    }}
+                    className="geom-panel geom-corner-cuts p-4 bg-slate-900/15 border border-slate-900/80 hover:border-emerald-500/20 flex items-center gap-3 relative overflow-hidden text-left transition-all cursor-pointer group"
+                  >
+                    <div className="p-2.5 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400">
+                      <TrendingUp className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-[8px] font-mono tracking-widest text-slate-500 uppercase">
+                        TOP DIVIDEND PROVIDER
                       </span>
-                      <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                        <span className={`w-1.5 h-1.5 rounded-full ${diagnosticData?.keyStatus === "Active" || diagnosticData?.keyStatus === "Configured" ? "bg-emerald-500" : "bg-amber-500 animate-pulse"}`}></span>
-                        {diagnosticData?.keyStatus || "Detecting..."}
+                      <span className="text-base font-bold font-mono text-white truncate block group-hover:text-amber-400 transition-colors">
+                        ₦{topYieldStock.price.toFixed(2)} ({topYieldStock.symbol})
+                      </span>
+                      <span className="block text-[9px] text-emerald-400 font-semibold font-mono mt-0.5 flex items-center gap-1">
+                        ★ Peak Yield: {topYieldStock.divYield}%
                       </span>
                     </div>
-
-                    <div className="flex flex-col space-y-0.5">
-                      <span className="text-[10px] uppercase tracking-wider font-mono text-slate-500">
-                        Default LLM Engine
-                      </span>
-                      <span className="text-xs font-semibold text-slate-300 font-mono">
-                        {diagnosticData?.modelUsed || "Dynamic Grounded Simulator"}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-col space-y-0.5">
-                      <span className="text-[10px] uppercase tracking-wider font-mono text-slate-500">
-                        Diagnostic Ping
-                      </span>
-                      <span className="text-xs font-semibold text-slate-300 font-mono">
-                        {runningDiagnostic ? "Pinging..." : diagnosticData?.latency ? `${diagnosticData.latency} ms` : "---"}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-col space-y-0.5">
-                      <span className="text-[10px] uppercase tracking-wider font-mono text-slate-500">
-                        Fallback Cascade
-                      </span>
-                      <span className="text-xs font-semibold text-emerald-400 font-mono flex items-center gap-1">
-                        <Layers className="w-3.5 h-3.5" />
-                        3.5-Flash → Lite
-                      </span>
-                    </div>
-
-                    {diagnosticData?.error && (
-                      <div className="col-span-2 sm:col-span-4 bg-amber-950/20 px-3 py-2 rounded border border-amber-950 text-[11px] text-amber-400 leading-relaxed font-mono">
-                        ⚠️ <strong>LLM Engine Notice</strong>: {diagnosticData.error}
-                      </div>
-                    )}
+                    <div className="absolute top-1 right-2 text-[8px] font-mono text-[#f59e0b]/20">TOP_YIELD</div>
                   </div>
                 )}
 
-                {/* Active Model Selector and Description */}
-                <div className="mt-3 pt-3 border-t border-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Cpu className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <div>
-                      <span className="text-[10px] sm:text-xs font-bold text-slate-300 uppercase tracking-widest font-display block">
-                        Active Copilot Engine
+                {bestVibeStock && (
+                  <div 
+                    onClick={() => {
+                      setSelectedSymbol(bestVibeStock.symbol);
+                      setResearchViewMode("deepdive");
+                    }}
+                    className="geom-panel geom-corner-cuts p-4 bg-slate-900/15 border border-slate-900/80 hover:border-blue-500/20 flex items-center gap-3 relative overflow-hidden text-left transition-all cursor-pointer group"
+                  >
+                    <div className="p-2.5 rounded bg-blue-500/10 border border-blue-500/20 text-blue-400">
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-[8px] font-mono tracking-widest text-[#475569] uppercase">
+                        RETAIL VIBE LEAD
                       </span>
-                      <span className="text-[9px] text-slate-500 font-mono block">
-                        {selectedLlmId === "llama" 
-                          ? "Meta Llama 3.3 (Free Tier, Highly Optimized)" 
-                          : selectedLlmId === "gemini" 
-                          ? "Gemini 3.5 Flash (Complex Multimodal Model)" 
-                          : "Gemini 3.1 Flash-Lite (Eco Latency-Optimized)"
-                        }
+                      <span className="text-base font-bold font-mono text-white truncate block group-hover:text-blue-400 transition-colors">
+                        {bestVibeStock.name} ({bestVibeStock.symbol})
+                      </span>
+                      <span className="block text-[9px] text-blue-400 font-semibold font-mono mt-0.5">
+                        ★ Sent Index: {bestVibeStock.sentiment.score}% Bullish
                       </span>
                     </div>
-                  </div>
-                  
-                  <div className="flex bg-slate-900/80 p-0.5 rounded border border-slate-800 shrink-0 select-none overflow-hidden sm:max-w-xs w-full sm:w-auto">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedLlmId("llama")}
-                      className={`flex-1 sm:flex-initial text-center px-3 py-1.5 text-[10px] sm:text-[11px] font-mono rounded-sm transition-all duration-150 cursor-pointer ${
-                        selectedLlmId === "llama"
-                          ? "bg-emerald-500 text-black font-bold"
-                          : "text-slate-400 hover:text-white hover:bg-slate-950/40"
-                      }`}
-                    >
-                      🦙 Llama 3.3 (Free)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedLlmId("gemini")}
-                      className={`flex-1 sm:flex-initial text-center px-3 py-1.5 text-[10px] sm:text-[11px] font-mono rounded-sm transition-all duration-150 cursor-pointer ${
-                        selectedLlmId === "gemini"
-                          ? "bg-emerald-500 text-black font-bold"
-                          : "text-slate-400 hover:text-white hover:bg-slate-950/40"
-                      }`}
-                    >
-                      🌟 3.5 Flash
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedLlmId("lite")}
-                      className={`flex-1 sm:flex-initial text-center px-3 py-1.5 text-[10px] sm:text-[11px] font-mono rounded-sm transition-all duration-150 cursor-pointer ${
-                        selectedLlmId === "lite"
-                          ? "bg-emerald-500 text-black font-bold"
-                          : "text-slate-400 hover:text-white hover:bg-slate-950/40"
-                      }`}
-                    >
-                      ⚡ Lite
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Message Arena */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-                
-                {chatHistory.map(msg => {
-                  const isUser = msg.role === "user";
-                  return (
-                    <div 
-                      key={msg.id} 
-                      className={`flex gap-3 max-w-3xl ${isUser ? "ml-auto flex-row-reverse" : "mr-auto"}`}
-                    >
-                      <div className={`w-7 h-7 rounded-sm flex items-center justify-center shrink-0 font-display text-xs ${
-                        isUser 
-                          ? "bg-emerald-500 text-black font-bold" 
-                          : "bg-slate-900 border border-slate-700 text-emerald-400"
-                      }`}>
-                        {isUser ? "ME" : "KA"}
-                      </div>
-
-                      <div className={`p-4 rounded-xl border relative text-left ${
-                        isUser 
-                          ? "bg-[#161a23] border-slate-700 text-slate-100" 
-                          : "bg-[#101217] border-slate-800/80 text-slate-200 shadow-xl"
-                      }`}>
-                        <div className="prose prose-invert prose-emerald text-xs sm:text-sm leading-relaxed max-w-none">
-                          <Markdown>{msg.text}</Markdown>
-                        </div>
-
-                        {/* Sandbox / simulated label */}
-                        {!isUser && msg.simulated && (
-                          <div className="text-[9px] text-[#ecc94b] font-mono mt-3 opacity-80 flex items-center gap-1 border-t border-slate-800/40 pt-2">
-                            <span className="w-1.5 h-1.5 bg-amber-500 rounded-full"></span>
-                            Mock Offline Assistant Engine Context (GEMINI Key not provided in Secrets Box)
-                          </div>
-                        )}
-
-                        {!isUser && !msg.simulated && msg.modelUsed && (
-                          <div className="text-[9px] text-emerald-400 font-mono mt-3 opacity-80 flex items-center gap-1 border-t border-slate-800/40 pt-2 text-left">
-                            <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
-                            Processed via {msg.modelUsed}
-                          </div>
-                        )}
-
-                        <span className="absolute bottom-1 right-2 text-[9px] font-mono text-slate-500">
-                          {msg.timestamp}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                {chatLoading && (
-                  <div className="flex gap-3 mr-auto items-center">
-                    <div className="w-7 h-7 rounded-sm bg-slate-900 border border-emerald-500 text-emerald-400 flex items-center justify-center text-xs animate-pulse">
-                      AT
-                    </div>
-                    <div className="p-3 bg-[#101217] border border-slate-800 rounded-xl flex items-center gap-2">
-                       <div className="w-2 h-2 bg-emerald-500 rounded-full animate-bounce"></div>
-                       <div className="w-2 h-2 bg-emerald-500 rounded-full animate-bounce delay-100"></div>
-                       <div className="w-2 h-2 bg-emerald-500 rounded-full animate-bounce delay-200"></div>
-                      <span className="text-xs font-mono text-slate-500 ml-1">Apex Copilot is thinking...</span>
-                    </div>
+                    <div className="absolute top-1 right-2 text-[8px] font-mono text-[#3b82f6]/20">TOP_VIBE</div>
                   </div>
                 )}
-
-                <div ref={chatBottomRef} />
               </div>
 
-              {/* Chat Input Dock Area */}
-              <div className="p-4 bg-[#0D0F14] border-t border-slate-800 space-y-3">
-                
-                {/* Micro Buttons Quick Actions */}
-                <div className="flex flex-wrap gap-2">
-                  <span className="text-[10px] text-slate-500 font-mono flex items-center gap-1 uppercase tracking-wider select-none shrink-0 py-1">
-                    Quick Queries:
-                  </span>
-                  <button 
-                    onClick={() => sendFastMessage("What is a P/E ratio in plain English?")}
-                    className="text-[11px] px-2.5 py-1 bg-slate-900 border border-slate-800 rounded hover:border-emerald-500/30 text-slate-300 transition-all cursor-pointer"
-                  >
-                    💡 P/E Ratio
-                  </button>
-                  <button 
-                    onClick={() => sendFastMessage("How do I get my CSCS profile set up in Nigeria?")}
-                    className="text-[11px] px-2.5 py-1 bg-slate-900 border border-slate-800 rounded hover:border-emerald-500/30 text-slate-300 transition-all cursor-pointer"
-                  >
-                    💳 CSCS Account Info
-                  </button>
-                  <button 
-                    onClick={() => sendFastMessage("Which stocks on the NGX pay high dividend yields?")}
-                    className="text-[11px] px-2.5 py-1 bg-slate-900 border border-slate-800 rounded hover:border-emerald-500/30 text-slate-300 transition-all cursor-pointer"
-                  >
-                    💰 Best Dividend Yields
-                  </button>
+              {/* Interactive Tabular Directory Grid */}
+              <div className="geom-panel geom-corner-cuts bg-[#090b0f]/80 p-1 rounded border border-slate-900 text-left overflow-hidden relative">
+                {/* Header bar and search results tracker */}
+                <div className="p-4 border-b border-slate-900/80 bg-[#0c0e14]/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <div>
+                    <h3 className="text-xs font-bold font-display text-white tracking-wide uppercase">
+                      NGX Unified Equity Board
+                    </h3>
+                    <p className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      Interactive tabular directory • Click headers to sort • Click rows to auto-select
+                    </p>
+                  </div>
+
+                  {/* Filter stats pills indicator */}
+                  <div className="flex gap-2 font-mono text-[9px] bg-slate-950 p-1.5 rounded border border-slate-900">
+                    <span className="text-slate-500">Filtered View:</span>
+                    <strong className="text-emerald-400 font-extrabold">{filteredStocks.length} systems</strong>
+                  </div>
                 </div>
 
-                <form onSubmit={handleSendChat} className="flex gap-3 bg-slate-900 border border-slate-800 rounded-lg px-3.5 py-2 items-center">
-                  <div className="text-emerald-500 font-bold font-mono">◆</div>
-                  <input 
-                    type="text"
-                    value={chatMessage}
-                    onChange={(e) => setChatMessage(e.target.value)}
-                    placeholder="Ask about any NGX stock, IPO timeline, policy shifts..."
-                    className="flex-1 bg-transparent border-0 text-white outline-none focus:ring-0 text-sm select-text"
-                  />
-                  <button 
-                    type="submit"
-                    disabled={chatLoading || !chatMessage.trim()}
-                    className="p-1 px-3 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-black text-xs font-bold uppercase tracking-wider rounded transition-all cursor-pointer flex items-center gap-1.5"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    Send
-                  </button>
-                </form>
-              </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[800px]">
+                    <thead>
+                      <tr className="border-b border-slate-900 bg-slate-950/40 text-[9px] uppercase font-mono tracking-wider text-slate-500 select-none">
+                        <th className="p-3 pl-4 w-12 text-center">Watch</th>
+                        <th 
+                          className="p-3 cursor-pointer hover:text-white transition-colors"
+                          onClick={() => handleSort("symbol")}
+                        >
+                          <div className="flex items-center gap-1 font-semibold">
+                            <span>Ticker</span>
+                            {sortField === "symbol" && (
+                              <span className="text-emerald-400">{sortDirection === "asc" ? "▲" : "▼"}</span>
+                            )}
+                          </div>
+                        </th>
+                        <th 
+                          className="p-3 cursor-pointer hover:text-white transition-colors"
+                          onClick={() => handleSort("name")}
+                        >
+                          <div className="flex items-center gap-1 font-semibold">
+                            <span>Company Name</span>
+                            {sortField === "name" && (
+                              <span className="text-emerald-400">{sortDirection === "asc" ? "▲" : "▼"}</span>
+                            )}
+                          </div>
+                        </th>
+                        <th 
+                          className="p-3 cursor-pointer hover:text-white transition-colors"
+                          onClick={() => handleSort("sector")}
+                        >
+                          <div className="flex items-center gap-1 font-semibold">
+                            <span>Sector</span>
+                            {sortField === "sector" && (
+                              <span className="text-emerald-400">{sortDirection === "asc" ? "▲" : "▼"}</span>
+                            )}
+                          </div>
+                        </th>
+                        <th 
+                          className="p-3 cursor-pointer text-right hover:text-white transition-colors border-l border-slate-900/50"
+                          onClick={() => handleSort("price")}
+                        >
+                          <div className="flex items-center justify-end gap-1 font-semibold">
+                            <span>Market Price</span>
+                            {sortField === "price" && (
+                              <span className="text-emerald-400">{sortDirection === "asc" ? "▲" : "▼"}</span>
+                            )}
+                          </div>
+                        </th>
+                        <th 
+                          className="p-3 cursor-pointer text-right hover:text-white transition-colors"
+                          onClick={() => handleSort("changePercent")}
+                        >
+                          <div className="flex items-center justify-end gap-1 font-semibold">
+                            <span>Daily Change</span>
+                            {sortField === "changePercent" && (
+                              <span className="text-emerald-400">{sortDirection === "asc" ? "▲" : "▼"}</span>
+                            )}
+                          </div>
+                        </th>
+                        <th 
+                          className="p-3 cursor-pointer text-right hover:text-white transition-colors border-l border-slate-900/50"
+                          onClick={() => handleSort("peRatio")}
+                        >
+                          <div className="flex items-center justify-end gap-1 font-semibold">
+                            <GlossaryTerm term="P/E Ratio">Trailing P/E</GlossaryTerm>
+                            {sortField === "peRatio" && (
+                              <span className="text-emerald-400">{sortDirection === "asc" ? "▲" : "▼"}</span>
+                            )}
+                          </div>
+                        </th>
+                        <th 
+                          className="p-3 cursor-pointer text-right hover:text-white transition-colors"
+                          onClick={() => handleSort("divYield")}
+                        >
+                          <div className="flex items-center justify-end gap-1 font-semibold">
+                            <GlossaryTerm term="Dividend Yield">Yield</GlossaryTerm>
+                            {sortField === "divYield" && (
+                              <span className="text-emerald-400">{sortDirection === "asc" ? "▲" : "▼"}</span>
+                            )}
+                          </div>
+                        </th>
+                        <th 
+                          className="p-3 cursor-pointer text-right hover:text-white transition-colors border-l border-slate-900/50"
+                          onClick={() => handleSort("marketCap")}
+                        >
+                          <div className="flex items-center justify-end gap-1 font-semibold">
+                            <span>Market Cap</span>
+                            {sortField === "marketCap" && (
+                              <span className="text-emerald-400">{sortDirection === "asc" ? "▲" : "▼"}</span>
+                            )}
+                          </div>
+                        </th>
+                        <th 
+                          className="p-3 cursor-pointer text-center hover:text-white transition-colors border-l border-slate-900/50"
+                          onClick={() => handleSort("vibe")}
+                        >
+                          <div className="flex items-center justify-center gap-1 font-semibold">
+                            <span>AI Vibe Indicator</span>
+                            {sortField === "vibe" && (
+                              <span className="text-emerald-400">{sortDirection === "asc" ? "▲" : "▼"}</span>
+                            )}
+                          </div>
+                        </th>
+                        <th className="p-3 text-center w-24">Trend</th>
+                        <th className="p-3 text-right pr-4 w-24">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-900/60 text-[11px] font-mono">
+                      {sortedStocks.map((item) => {
+                        const isStarred = watchlist.includes(item.symbol);
+                        const isPositive = item.change >= 0;
+                        const isSelected = selectedSymbol === item.symbol;
+                        const spark = getSparklinePath(item.symbol, item.price, item.changePercent);
 
+                        return (
+                          <tr 
+                            key={item.symbol}
+                            className={`group hover:bg-[#11141a]/60 transition-colors ${
+                              isSelected ? "bg-slate-905/30 text-white" : "text-slate-350"
+                            }`}
+                          >
+                            {/* Watchlist Star */}
+                            <td className="p-3 text-center select-none">
+                              <button
+                                onClick={() => toggleWatchlist(item.symbol)}
+                                className="p-1 rounded text-slate-500 hover:text-amber-400 transition-colors cursor-pointer"
+                                title={isStarred ? "Remove from Watchlist" : "Add to Watchlist"}
+                              >
+                                <span className={`text-[14px] leading-none block ${isStarred ? "text-amber-400 font-bold" : "text-slate-600 group-hover:text-slate-400"}`}>
+                                  {isStarred ? "★" : "☆"}
+                                </span>
+                              </button>
+                            </td>
+
+                            {/* Symbol */}
+                            <td className="p-3 font-bold text-white uppercase">
+                              <span 
+                                onClick={() => {
+                                  setSelectedSymbol(item.symbol);
+                                }}
+                                className={`px-1.5 py-0.5 rounded text-[9px] border hover:border-emerald-500/40 cursor-pointer transition-colors inline-block ${
+                                  isSelected 
+                                    ? "bg-emerald-950/45 border-emerald-850 text-emerald-400" 
+                                    : "bg-slate-900 border-slate-800 text-slate-400"
+                                }`}
+                              >
+                                {item.symbol}
+                              </span>
+                            </td>
+
+                            {/* Name */}
+                            <td 
+                              onClick={() => {
+                                setSelectedSymbol(item.symbol);
+                              }}
+                              className="p-3 text-slate-200 font-sans font-medium hover:text-emerald-400 cursor-pointer truncate max-w-[130px] transition-colors" 
+                              title={item.name}
+                            >
+                              {item.name}
+                            </td>
+
+                            {/* Sector */}
+                            <td className="p-3 text-slate-500 font-sans text-[10px] truncate max-w-[120px]" title={item.sector}>
+                              {item.sector.split(" / ")[0]}
+                            </td>
+
+                            {/* Price */}
+                            <td className="p-3 text-right font-bold text-slate-100 border-l border-slate-900/40">
+                              ₦{item.price.toFixed(2)}
+                            </td>
+
+                            {/* Weekly Change */}
+                            <td className={`p-3 text-right font-semibold ${isPositive ? "text-emerald-400" : "text-rose-400"}`}>
+                              {isPositive ? "▲" : "▼"} {isPositive ? "+" : ""}{item.changePercent}%
+                            </td>
+
+                            {/* PE */}
+                            <td className="p-3 text-right text-slate-400 font-bold border-l border-slate-900/40">
+                              {item.peRatio}x
+                            </td>
+
+                            {/* Yield */}
+                            <td className="p-3 text-right font-semibold text-emerald-400">
+                              {item.divYield}%
+                            </td>
+
+                            {/* Capitalization */}
+                            <td className="p-3 text-right text-slate-400 border-l border-slate-900/40">
+                              ₦{item.marketCap}
+                            </td>
+
+                            {/* Sentiment Index */}
+                            <td className="p-3 border-l border-slate-900/40">
+                              <div className="flex items-center justify-end gap-2 pr-2">
+                                <span className={`text-[10px] font-bold ${item.sentiment.score >= 50 ? "text-emerald-400" : "text-rose-450"}`}>
+                                  {item.sentiment.score}%
+                                </span>
+                                <div className="w-10 h-1 bg-slate-950 rounded-full border border-slate-900 overflow-hidden shrink-0 mt-0.5">
+                                  <div 
+                                    className={`h-full rounded-full ${item.sentiment.score >= 50 ? "bg-emerald-500" : "bg-rose-500"}`}
+                                    style={{ width: `${item.sentiment.score}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Price Mini Sparkline Inline */}
+                            <td className="p-3 text-center">
+                              <div className="inline-flex bg-slate-950/70 border border-slate-900/60 rounded px-1.5 py-0.5" title="Historical mini trajectory">
+                                <svg width="55" height="12" className="overflow-visible">
+                                  <path
+                                    d={spark.path}
+                                    fill="none"
+                                    stroke={isPositive ? "#10b981" : "#f43f5e"}
+                                    strokeWidth="1"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                  <circle
+                                    cx={spark.lastPoint.x}
+                                    cy={spark.lastPoint.y}
+                                    r="1.2"
+                                    fill={isPositive ? "#34d399" : "#fb7185"}
+                                  />
+                                </svg>
+                              </div>
+                            </td>
+
+                            {/* View Details click trigger */}
+                            <td className="p-3 text-right pr-4">
+                              <button
+                                onClick={() => {
+                                  setSelectedSymbol(item.symbol);
+                                  setResearchViewMode("deepdive");
+                                }}
+                                className="px-2.5 py-1 bg-gradient-to-r hover:from-emerald-500 hover:to-teal-500 hover:text-black border border-slate-800 hover:border-transparent text-[9px] text-slate-400 font-mono font-bold uppercase rounded transition-all cursor-pointer shadow-sm hover:shadow-emerald-500/20"
+                              >
+                                Deep Dive
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <AppFooter />
+            </div>
+          )}
             </motion.div>
           )}
 
-          {/* TAB CONTENT 3: DAILY BRIEF AGENT */}
+          {/* TAB CONTENT 2: DAILY BRIEF AGENT */}
           {activeTab === "brief" && (
             <motion.div
               key="daily-brief"
@@ -1596,6 +1797,8 @@ export default function App() {
                   </div>
                   <span>Last Compiled: Today, {new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                 </div>
+
+                <AppFooter />
               </div>
             </motion.div>
           )}
@@ -1713,6 +1916,8 @@ export default function App() {
                     <span className="font-bold">What is a <GlossaryTerm term="CSCS">CSCS</GlossaryTerm> Brokerage Identifier?</span> To purchase listed shares, you require a unique numerical ID stored digitally with the <GlossaryTerm term="CSCS">Central Securities Clearing System</GlossaryTerm>. You can provision this in minutes inside legal fintech broker portals globally (e.g. Trove, Bamboo, Chaka) right with your bank verification BVN codes.
                   </div>
                 </div>
+
+                <AppFooter />
               </div>
             </motion.div>
           )}
@@ -1993,6 +2198,300 @@ export default function App() {
           )}
         </AnimatePresence>
 
+      </div>
+
+      {/* Floating AI Copilot Chat Button & Popover Arena */}
+      <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end pointer-events-none">
+        
+        {/* Floating Chat Popover Panel */}
+        <AnimatePresence>
+          {isCopilotOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: 30, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20, scale: 0.95 }}
+              transition={{ duration: 0.22, ease: "easeOut" }}
+              className="w-[450px] max-w-[calc(100vw-2.5rem)] h-[650px] max-h-[82vh] bg-[#0A0D14]/98 border border-slate-800 rounded-xl shadow-[0_12px_45px_rgba(0,0,0,0.6)] flex flex-col overflow-hidden mb-4 backdrop-blur-md pointer-events-auto"
+            >
+              {/* Header bar */}
+              <div className="p-4 bg-[#0E1117] border-b border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-6 h-6 rounded bg-emerald-500 flex items-center justify-center font-bold text-black text-xs font-display shadow-[0_0_10px_rgba(16,185,129,0.3)]">
+                    AT
+                  </div>
+                  <div className="text-left font-display">
+                    <h4 className="text-xs sm:text-sm font-bold text-white tracking-tight leading-none">
+                      Apex AI Copilot Arena
+                    </h4>
+                    <span className="text-[9px] font-mono text-emerald-400 block tracking-wider uppercase mt-1">
+                      {selectedLlmId === "llama" 
+                        ? "Llama 3.3 Default" 
+                        : selectedLlmId === "gemini" 
+                        ? "Gemini 3.5 Flash" 
+                        : "Gemini 3.1 Lite"
+                      }
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsCopilotOpen(false)}
+                  className="p-1 px-1.5 text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent hover:border-slate-800 rounded transition-all cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Body (Original chat content container with diagnostics included) */}
+              <div className="flex-1 flex flex-col justify-between overflow-hidden text-left bg-[#0A0D14]/40">
+                
+                {/* Connection check and diagnostics dashboard inside popover */}
+                <div className="mx-4 mt-3 p-3 bg-slate-950/60 border border-slate-900 rounded select-none">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5">
+                      <Activity className={`w-3.5 h-3.5 ${diagnosticData?.status === "Connected" ? "text-emerald-500" : "text-amber-500 animate-pulse"}`} />
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300 font-display">
+                        Telemetry Diagnostics
+                      </span>
+                      <span className={`text-[8px] uppercase font-mono px-1.5 py-0.2 rounded border ${
+                        diagnosticData?.status === "Connected" 
+                          ? "bg-emerald-950/40 text-emerald-400 border-emerald-800/30" 
+                          : "bg-amber-950/40 text-amber-400 border-amber-900/30"
+                      }`}>
+                        {diagnosticData?.status || "Checking..."}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button 
+                        onClick={() => setShowDiagnosticSection(!showDiagnosticSection)}
+                        className="text-[9px] font-mono text-slate-500 hover:text-white cursor-pointer select-none"
+                      >
+                        {showDiagnosticSection ? "[ Hide ]" : "[ Settings ]"}
+                      </button>
+                      <button 
+                        onClick={runLlmDiagnostic}
+                        disabled={runningDiagnostic}
+                        className="flex items-center gap-1 text-[9px] bg-slate-900 hover:bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-850 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-2.5 h-2.5 ${runningDiagnostic ? "animate-spin" : ""}`} />
+                        Ping
+                      </button>
+                    </div>
+                  </div>
+
+                  {showDiagnosticSection && (
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-900/60 grid grid-cols-2 gap-2 text-left">
+                      <div className="flex flex-col space-y-0.5">
+                        <span className="text-[8px] uppercase tracking-wider font-mono text-slate-500">
+                          Primary Key
+                        </span>
+                        <span className="text-[10px] font-semibold text-slate-300 flex items-center gap-1">
+                          <span className={`w-1 h-1 rounded-full ${diagnosticData?.keyStatus === "Active" || diagnosticData?.keyStatus === "Configured" ? "bg-emerald-500" : "bg-amber-500 animate-pulse"}`}></span>
+                          {diagnosticData?.keyStatus || "Detecting..."}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col space-y-0.5">
+                        <span className="text-[8px] uppercase tracking-wider font-mono text-slate-500">
+                          Latency Info
+                        </span>
+                        <span className="text-[10px] font-semibold text-slate-300 font-mono">
+                          {runningDiagnostic ? "Pinging..." : diagnosticData?.latency ? `${diagnosticData.latency} ms` : "---"}
+                        </span>
+                      </div>
+
+                      {diagnosticData?.error && (
+                        <div className="col-span-2 bg-amber-950/20 px-2 py-1 rounded border border-amber-950/40 text-[9px] text-amber-500 leading-normal font-mono select-text">
+                          {diagnosticData.error}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Model Picker Engine Button Deck */}
+                  <div className="mt-2 pt-2 border-t border-slate-900/60 flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[9px] text-slate-500 font-mono">Select Copilot model:</span>
+                    <div className="flex bg-slate-900 p-0.5 rounded border border-slate-850 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLlmId("llama")}
+                        className={`px-1.5 py-0.5 text-[8px] font-mono rounded-sm cursor-pointer transition-colors ${
+                          selectedLlmId === "llama"
+                            ? "bg-emerald-500 text-black font-bold"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        🦙 Llama
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLlmId("gemini")}
+                        className={`px-1.5 py-0.5 text-[8px] font-mono rounded-sm cursor-pointer transition-colors ${
+                          selectedLlmId === "gemini"
+                            ? "bg-emerald-500 text-black font-bold"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        🌟 3.5
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLlmId("lite")}
+                        className={`px-1.5 py-0.5 text-[8px] font-mono rounded-sm cursor-pointer transition-colors ${
+                          selectedLlmId === "lite"
+                            ? "bg-emerald-500 text-black font-bold"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        ⚡ Lite
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Scrolled Message Bubble Area */}
+                <div className="flex-1 overflow-y-auto p-4 space-y-3.5 select-text">
+                  {chatHistory.map(msg => {
+                    const isUser = msg.role === "user";
+                    return (
+                      <div 
+                        key={msg.id} 
+                        className={`flex gap-2.5 max-w-[90%] ${isUser ? "ml-auto flex-row-reverse" : "mr-auto"}`}
+                      >
+                        <div className={`w-6 h-6 rounded-sm flex items-center justify-center shrink-0 font-display text-[10px] select-none ${
+                          isUser 
+                            ? "bg-emerald-500 text-black font-bold" 
+                            : "bg-slate-900 border border-slate-700 text-emerald-400"
+                        }`}>
+                          {isUser ? "ME" : "KA"}
+                        </div>
+
+                        <div className={`p-3 rounded-lg border relative text-left select-text ${
+                          isUser 
+                            ? "bg-[#161a23] border-slate-700/80 text-slate-100" 
+                            : "bg-[#101217] border-slate-800/80 text-slate-200 shadow-lg"
+                        }`}>
+                          <div className="prose prose-invert prose-emerald text-[11px] sm:text-xs leading-relaxed max-w-none">
+                            <Markdown>{msg.text}</Markdown>
+                          </div>
+
+                          {!isUser && msg.simulated && (
+                            <div className="text-[8px] text-[#ecc94b] font-mono mt-2.5 opacity-85 flex items-center gap-1 border-t border-slate-800/40 pt-1.5 leading-tight select-none">
+                              <span className="w-1 h-1 bg-amber-500 rounded-full shrink-0"></span>
+                              Offline Simulator Engine Context (No GEMINI Key in Secrets Box)
+                            </div>
+                          )}
+
+                          {!isUser && !msg.simulated && msg.modelUsed && (
+                            <div className="text-[8px] text-emerald-400 font-mono mt-2.5 opacity-85 flex items-center gap-1 border-t border-slate-800/40 pt-1.5 text-left leading-tight select-none">
+                              <span className="w-1 h-1 bg-emerald-500 rounded-full animate-pulse shrink-0"></span>
+                              Processed via {msg.modelUsed}
+                            </div>
+                          )}
+
+                          <span className="absolute bottom-1 right-2 text-[8px] font-mono text-slate-600 select-none">
+                            {msg.timestamp}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {chatLoading && (
+                    <div className="flex gap-2.5 mr-auto items-center">
+                      <div className="w-6 h-6 rounded-sm bg-slate-900 border border-emerald-500 text-emerald-400 flex items-center justify-center text-[10px] animate-pulse">
+                        AT
+                      </div>
+                      <div className="p-3 bg-[#101217] border border-slate-800 rounded-lg flex items-center gap-2">
+                        <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce"></div>
+                        <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce delay-100"></div>
+                        <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce delay-200"></div>
+                        <span className="text-[10px] font-mono text-slate-500 ml-1">Apex Copilot is working...</span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div ref={chatBottomRef} />
+                </div>
+
+                {/* Popover bottom input box wrapper */}
+                <div className="p-3 bg-[#0D0F14] border-t border-slate-800 space-y-2.5">
+                  
+                  {/* Quick-Query Macro Selector Chips */}
+                  <div className="flex flex-wrap gap-1.5">
+                    <button 
+                      type="button"
+                      onClick={() => sendFastMessage("Explain NGX Price/Earnings ratio in simple plain English")}
+                      className="text-[9px] px-2 py-1 bg-slate-900 border border-slate-800 rounded hover:border-emerald-500/30 text-slate-400 hover:text-white transition-colors cursor-pointer select-none"
+                    >
+                      💡 P/E Ratio
+                    </button>
+                    <button 
+                      type="button"
+                      onClick={() => sendFastMessage("How can a beginner set up CSCS identity brokerage account in Nigeria?")}
+                      className="text-[9px] px-2 py-1 bg-slate-900 border border-slate-800 rounded hover:border-emerald-500/30 text-slate-400 hover:text-white transition-colors cursor-pointer select-none"
+                    >
+                      💳 Setup CSCS
+                    </button>
+                    <button 
+                      type="button"
+                      onClick={() => sendFastMessage("List high yield dividend paying stocks on first-tiers banking")}
+                      className="text-[9px] px-2 py-1 bg-slate-900 border border-slate-800 rounded hover:border-emerald-500/30 text-slate-400 hover:text-white transition-colors cursor-pointer select-none"
+                    >
+                      💰 Best Yields
+                    </button>
+                  </div>
+
+                  {/* Submission form */}
+                  <form onSubmit={handleSendChat} className="flex gap-2.5 bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 items-center">
+                    <span className="text-emerald-500 font-bold font-mono text-xs select-none">◆</span>
+                    <input 
+                      type="text"
+                      value={chatMessage}
+                      onChange={(e) => setChatMessage(e.target.value)}
+                      placeholder="Ask about high-yields, stock terms, platform listings..."
+                      className="flex-1 bg-transparent border-0 text-white outline-none focus:ring-0 text-xs select-text pl-0 focus:outline-none"
+                    />
+                    <button 
+                      type="submit"
+                      disabled={chatLoading || !chatMessage.trim()}
+                      className="p-1 px-2.5 bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-black text-[10px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                    >
+                      <Send className="w-3 h-3" />
+                      Ask
+                    </button>
+                  </form>
+                </div>
+
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Circular Floating Trigger Action Button */}
+        <button
+          onClick={() => setIsCopilotOpen(!isCopilotOpen)}
+          className={`group p-4 rounded-full shadow-[0_4px_20px_rgba(0,0,0,0.6)] cursor-pointer transition-all duration-300 flex items-center justify-center border pointer-events-auto ${
+            isCopilotOpen 
+              ? "bg-slate-950 text-emerald-400 border-slate-800 hover:border-emerald-500/40" 
+              : "bg-emerald-500 text-black hover:scale-105 border-emerald-400/20 hover:shadow-[0_0_20px_rgba(16,185,129,0.5)]"
+          }`}
+          title="Apex AI Copilot Arena"
+        >
+          {isCopilotOpen ? (
+            <X className="w-5.5 h-5.5 animate-slow-spin" />
+          ) : (
+            <div className="relative">
+              <MessageSquare className="w-5.5 h-5.5" />
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full border border-black animate-pulse"></span>
+              
+              {/* Tooltip on hover */}
+              <span className="absolute right-14 top-1/2 -translate-y-1/2 bg-slate-950 text-emerald-400 text-[9px] font-mono py-1 px-2 border border-slate-800 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none shadow-xl tracking-wider uppercase rounded">
+                Apex LLM Copilot
+              </span>
+            </div>
+          )}
+        </button>
       </div>
 
     </div>

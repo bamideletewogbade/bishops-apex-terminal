@@ -379,6 +379,57 @@ let STOCKS: Record<string, any> = {
   }
 };
 
+const YAHOO_TICKER_MAP: Record<string, string> = {
+  "GTCO": "GTCO.LG",
+  "MTNN": "MTNN.LG",
+  "DANGCEM": "DANGCEM.LG",
+  "ZENITH": "ZENITHBANK.LG",
+  "SEPLAT": "SEPLAT.LG",
+  "OANDO": "OANDO.LG",
+  "NESTLE": "NESTLE.LG",
+  "FBNH": "FBNH.LG"
+};
+
+const updateRealtimePrices = async () => {
+  console.log("[Yahoo Live Data Sync] Initiating real-time price poll...");
+  for (const [key, ticker] of Object.entries(YAHOO_TICKER_MAP)) {
+    try {
+      const response = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}`, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+        }
+      });
+      if (response.ok) {
+        const data: any = await response.json();
+        const meta = data?.chart?.result?.[0]?.meta;
+        if (meta) {
+          const livePrice = meta.regularMarketPrice;
+          const prevClose = meta.chartPreviousClose || livePrice;
+          if (typeof livePrice === "number") {
+            const rawChange = livePrice - prevClose;
+            const pctChange = prevClose !== 0 ? (rawChange / prevClose) * 100 : 0;
+            
+            if (STOCKS[key]) {
+              STOCKS[key].price = parseFloat(livePrice.toFixed(2));
+              STOCKS[key].change = parseFloat(rawChange.toFixed(2));
+              STOCKS[key].changePercent = parseFloat(pctChange.toFixed(2));
+              console.log(`[Yahoo Live Data Sync] Updated ${key} successfully: ₦${livePrice} (${pctChange.toFixed(2)}%)`);
+            }
+          }
+        }
+      } else {
+        console.warn(`[Yahoo Live Data Sync] Non-200 state for ${ticker}: HTTP ${response.status}`);
+      }
+    } catch (err: any) {
+      console.warn(`[Yahoo Live Data Sync] Auto-sync skipped/throttled for ${ticker}:`, err.message || err);
+    }
+  }
+};
+
+// Start update on launcher and run background interval poll every 5 mins
+updateRealtimePrices().catch(err => console.error("Initial price update failed:", err));
+setInterval(updateRealtimePrices, 5 * 60 * 1000);
+
 const UPCOMING_IPOS = [
   {
     id: "dangote-ref",
